@@ -246,27 +246,44 @@ away and the container merely restarted.
 
 ## Status
 
+> **The Go code has not been compiled.** It was written in an environment with
+> no Go toolchain and no module proxy, so `go build` has never run against it.
+> Treat the first `make build` as part of the review.
+
 | component | state |
 |---|---|
-| CRD definitions (`config/crd/`) | ✅ this repo |
-| RBAC (`config/rbac/`) | ✅ this repo |
-| Sample manifests (`config/samples/`) | ✅ this repo |
-| WorkloadCheckpoint controller | ⬜ not implemented |
-| Node agent + `Quiescer` interface | ⬜ not implemented |
-| `gcrQuiescer` | ⬜ not implemented |
-| `fluidcrQuiescer` | ⬜ not implemented |
+| CRD definitions (`config/crd/`) | ✅ written |
+| RBAC (`config/rbac/`) | ✅ written |
+| Sample manifests (`config/samples/`) | ✅ written, validated against the CRD schemas |
+| API types + deepcopy (`api/v1alpha1/`) | ✅ written, **not compiled** |
+| WorkloadCheckpoint controller | ✅ written, **not compiled** |
+| Node agent + `Quiescer` interface | ✅ written, **not compiled** |
+| `gcrQuiescer` | ✅ written, **not compiled** |
+| `fluidcrQuiescer` | ✅ written, **not compiled** |
+| kubelet + FluidCR control clients | ✅ ported from FluidCR (see [NOTICE](NOTICE)) |
+| Deployment / DaemonSet manifests | ✅ written |
+| Container images | ⬜ not built or published |
+| End-to-end run on a cluster | ⬜ never executed |
 | Merged CRI-O runtime (dependency) | ✅ implemented and measured, separate repository |
 
-### Implementation order
+### Known gaps
 
-1. `Quiescer` interface + `gcrQuiescer` — port the existing GCR node-agent logic
-2. Common trunk — kubelet Checkpoint API, artifact retrieval, upload, status
-3. `fluidcrQuiescer` — REST call + lock wait (~150 lines)
-4. WorkloadCheckpoint controller — expand to children, stamp down, roll up status
-5. Mode exclusivity check before `Prepare`
+- `storageRef.type` `s3` and `http` return "not implemented" rather than
+  silently dropping a checkpoint. `local` and `nfs` work as a filesystem copy,
+  which is why the agent mounts the storage root.
+- `schedule` supports `""` (one-shot) and `"@every 6h"`. Cron syntax needs a
+  parser dependency that has not been added.
+- Mode exclusivity is not enforced yet — nothing rejects a Pod that carries both
+  annotation families.
 
-Steps 1–2 are a refactor of code that already works; step 3 is the genuinely new
-part.
+### Build
+
+```bash
+make build        # go build both binaries — run this first
+make test
+make docker-build REGISTRY=<your-registry> TAG=<tag>
+make deploy
+```
 
 ---
 

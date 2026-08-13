@@ -241,16 +241,44 @@ digest가 같아야 합니다. 다르면 복원이 아니라 재할당이 일어
 
 ## 구현 현황
 
+> **Go 코드는 컴파일된 적이 없습니다.** Go 툴체인과 모듈 프록시가 없는 환경에서
+> 작성했기 때문에 `go build`가 한 번도 돌지 않았습니다. 첫 `make build`를 검토
+> 과정의 일부로 보시면 됩니다.
+
 | 구성요소 | 상태 |
 |---|---|
-| CRD 정의 (`config/crd/`) | ✅ 이 리포지토리 |
-| RBAC (`config/rbac/`) | ✅ 이 리포지토리 |
-| 샘플 매니페스트 (`config/samples/`) | ✅ 이 리포지토리 |
-| WorkloadCheckpoint 컨트롤러 | ⬜ 미구현 |
-| 노드 에이전트 + `Quiescer` 인터페이스 | ⬜ 미구현 |
-| `gcrQuiescer` | ⬜ 미구현 |
-| `fluidcrQuiescer` | ⬜ 미구현 |
+| CRD 정의 (`config/crd/`) | ✅ 작성 완료 |
+| RBAC (`config/rbac/`) | ✅ 작성 완료 |
+| 샘플 매니페스트 (`config/samples/`) | ✅ 작성 완료, CRD 스키마 검증 통과 |
+| API 타입 + deepcopy (`api/v1alpha1/`) | ✅ 작성, **미컴파일** |
+| WorkloadCheckpoint 컨트롤러 | ✅ 작성, **미컴파일** |
+| 노드 에이전트 + `Quiescer` 인터페이스 | ✅ 작성, **미컴파일** |
+| `gcrQuiescer` | ✅ 작성, **미컴파일** |
+| `fluidcrQuiescer` | ✅ 작성, **미컴파일** |
+| kubelet · FluidCR 제어 API 클라이언트 | ✅ FluidCR에서 이식 ([NOTICE](NOTICE)) |
+| Deployment / DaemonSet 매니페스트 | ✅ 작성 완료 |
+| 컨테이너 이미지 | ⬜ 빌드·배포 안 함 |
+| 클러스터 end-to-end 실행 | ⬜ 한 번도 실행 안 함 |
 | 병합 CRI-O 런타임 (의존성) | ✅ 구현·실측 완료, 별도 리포지토리 |
+
+### 알려진 미비점
+
+- `storageRef.type`의 `s3` · `http`는 조용히 체크포인트를 버리는 대신 "미구현"
+  오류를 냅니다. `local`과 `nfs`는 파일시스템 복사로 동작하며, 에이전트가 저장소
+  루트를 마운트하는 이유가 이것입니다.
+- `schedule`은 `""`(1회)와 `"@every 6h"`만 지원합니다. cron 문법은 파서 의존성이
+  필요해 아직 넣지 않았습니다.
+- 모드 배타성은 아직 강제되지 않습니다 — 두 annotation 계열을 함께 단 Pod을
+  거부하는 코드가 없습니다.
+
+### 빌드
+
+```bash
+make build        # 두 바이너리 go build — 이걸 가장 먼저
+make test
+make docker-build REGISTRY=<레지스트리> TAG=<태그>
+make deploy
+```
 
 ### 구현 순서
 

@@ -1,0 +1,68 @@
+# The agent is a DaemonSet for exactly two reasons:
+#   1. the kubelet Checkpoint endpoint is per-node (https://<node>:10250)
+#   2. system mode needs hostPath access to the interceptor's signal directory
+#      and to /var/lib/gcr-data, where data.blob lands
+#
+# Those same hostPaths are why CRIU needs an ext-mount-map entry for each of
+# them when the checkpoint is later restored.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: gpu-cr-agent
+  namespace: gpu-cr-system
+  labels: {app.kubernetes.io/name: gpu-cr-agent}
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: gpu-cr-agent}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: gpu-cr-agent}
+    spec:
+      serviceAccountName: gpu-cr-agent
+      hostPID: false
+      # Only schedule where there are GPUs to checkpoint.
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: agent
+          image: ghcr.io/gprojectdev/gpu-cr-agent:dev
+          args: ["--checkpoint-timeout=10m"]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef: {fieldPath: spec.nodeName}
+            - name: GPU_CR_RUN_DIR
+              value: /var/lib/gpu-cr/run
+            - name: GPU_CR_DATA_DIR
+              value: /var/lib/gcr-data
+          securityContext:
+            # The agent moves files the kubelet wrote as root, and signals the
+            # interceptor through a shared directory.
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: gpu-cr-run,      mountPath: /var/lib/gpu-cr/run}
+            - {name: gcr-data,        mountPath: /var/lib/gcr-data}
+            - {name: kubelet-ckpt,    mountPath: /var/lib/kubelet/checkpoints}
+            # Storage roots. Mount the NFS export at the same path the
+            # WorkloadCheckpoint's storageRef.path names, so an upload is a copy.
+            - {name: gcr-checkpoint,  mountPath: /var/lib/gcr-checkpoint}
+            - {name: shared-storage,  mountPath: /mnt/nfs}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8081}
+            initialDelaySeconds: 15
+          readinessProbe:
+            httpGet: {path: /readyz, port: 8081}
+            initialDelaySeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits:   {cpu: "1", memory: 512Mi}
+      volumes:
+        - {name: gpu-cr-run,     hostPath: {path: /var/lib/gpu-cr/run,          type: DirectoryOrCreate}}
+        - {name: gcr-data,       hostPath: {path: /var/lib/gcr-data,            type: DirectoryOrCreate}}
+        - {name: kubelet-ckpt,   hostPath: {path: /var/lib/kubelet/checkpoints, type: DirectoryOrCreate}}
+        - {name: gcr-checkpoint, hostPath: {path: /var/lib/gcr-checkpoint,      type: DirectoryOrCreate}}
+        - {name: shared-storage, hostPath: {path: /mnt/nfs,                     type: DirectoryOrCreate}}
