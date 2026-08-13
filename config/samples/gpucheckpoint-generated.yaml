@@ -1,0 +1,51 @@
+# NOT authored by hand — this is what the controller produces, one per Pod.
+# Shown here so the shape of the handover to the restore side is visible.
+apiVersion: gpu-cr.io/v1alpha1
+kind: GPUCheckpoint
+metadata:
+  name: train-system-cuda-train-7c9d8-abc
+  namespace: default
+  ownerReferences:
+    - apiVersion: gpu-cr.io/v1alpha1
+      kind: WorkloadCheckpoint
+      name: train-system
+      uid: 1f0e4c22-9d3a-4a8b-8f11-4c2f2a77bb10
+      controller: true
+      blockOwnerDeletion: true
+spec:
+  workloadCheckpointRef:
+    name: train-system
+  podRef:
+    name: cuda-train-7c9d8-abc
+    uid: c8a67622-b7bf-4ee4-a236-26a909f79aa9
+    nodeName: jsj-worker-1
+    container: cuda-app
+
+  mode: system
+
+  # stamped down from the parent so the agent needs no cross-object read
+  storageRef:
+    type: nfs
+    endpoint: "10.178.0.14"
+    path: /mnt/nfs/gcr
+  schedule: "0 */6 * * *"
+
+status:
+  phase: Completed
+  startedAt:   "2026-08-12T06:00:02Z"
+  completedAt: "2026-08-12T06:00:41Z"
+
+  # ---- the restore contract: exactly these three become Pod annotations ----
+  mode: system
+  checkpointURI: "nfs://10.178.0.14/mnt/nfs/gcr/cuda-train-7c9d8-abc-1786340472.tar"
+  sourcePodUID:  "c8a67622-b7bf-4ee4-a236-26a909f79aa9"
+  # data.blob is NOT a field: same stem, .blob suffix. The runtime derives it.
+  # -------------------------------------------------------------------------
+
+  identity:
+    kind: None          # Deployment Pods carry no stable identifier
+    value: ""
+
+  sizeBytes:
+    tar:  418334720
+    blob: 536870912

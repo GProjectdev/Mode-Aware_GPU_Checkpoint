@@ -1,0 +1,24 @@
+# mode: system — GCR interceptor + CRIUgpu.
+# Produces two artifacts: the CRIU tar AND data.blob. Both are required to
+# restore; the tar alone is not enough.
+apiVersion: gpu-cr.io/v1alpha1
+kind: WorkloadCheckpoint
+metadata:
+  name: train-system
+  namespace: default
+spec:
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: cuda-train
+  container: cuda-app
+
+  mode: system
+
+  storageRef:
+    type: nfs                 # local | nfs | s3 | http
+    endpoint: "10.178.0.14"   # "none" when there is no external server
+    path: /mnt/nfs/gcr
+
+  schedule: "0 */6 * * *"     # empty string = run once, now
+  suspend: false

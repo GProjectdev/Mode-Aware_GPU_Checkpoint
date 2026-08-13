@@ -1,0 +1,110 @@
+# RBAC for the node agent.
+#
+# The load-bearing permission is `nodes/checkpoint` create — that is the kubelet
+# Checkpoint API, and BOTH modes need it. This is also the reason the two modes
+# are not split into two components: separating them would issue the same
+# node-level credential twice and buy no real isolation.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gpu-cr-agent
+  namespace: gpu-cr-system
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: gpu-cr-agent
+rules:
+  # The kubelet Checkpoint API:
+  #   POST https://<node>:10250/checkpoint/<ns>/<pod>/<container>
+  - apiGroups: [""]
+    resources: ["nodes/checkpoint"]
+    verbs: ["create"]
+
+  # Find the Pod behind a GPUCheckpoint, and its IP for the FluidCR endpoint.
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  # application mode triggers the checkpoint over the Pod's REST port; exec is
+  # the fallback when the port is not reachable from the agent.
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+
+  - apiGroups: ["gpu-cr.io"]
+    resources: ["gpucheckpoints"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  - apiGroups: ["gpu-cr.io"]
+    resources: ["gpucheckpoints/status"]
+    verbs: ["get", "update", "patch"]
+
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: gpu-cr-agent
+subjects:
+  - kind: ServiceAccount
+    name: gpu-cr-agent
+    namespace: gpu-cr-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: gpu-cr-agent
+
+---
+# Controller: expands WorkloadCheckpoint into GPUCheckpoints. It never touches
+# nodes/checkpoint — only the agent does.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: gpu-cr-controller
+  namespace: gpu-cr-system
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: gpu-cr-controller
+rules:
+  - apiGroups: ["gpu-cr.io"]
+    resources: ["workloadcheckpoints", "gpucheckpoints"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["gpu-cr.io"]
+    resources: ["workloadcheckpoints/status", "gpucheckpoints/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "replicasets", "daemonsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: gpu-cr-controller
+subjects:
+  - kind: ServiceAccount
+    name: gpu-cr-controller
+    namespace: gpu-cr-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: gpu-cr-controller

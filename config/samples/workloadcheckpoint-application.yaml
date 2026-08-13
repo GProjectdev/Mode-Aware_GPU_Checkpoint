@@ -1,0 +1,28 @@
+# mode: application — FluidCR in-process checkpoint.
+#
+# The agent POSTs to the Pod's FluidCR REST port, waits for the lock file, and
+# only then calls the kubelet Checkpoint API. FluidCR tears the GPU down before
+# the dump, so there is no data.blob — the tar is the whole checkpoint.
+#
+# storageRef uses type: local here to show the other shape. Note that a
+# local checkpoint stays on its node and cannot be restored elsewhere.
+apiVersion: gpu-cr.io/v1alpha1
+kind: WorkloadCheckpoint
+metadata:
+  name: train-application
+  namespace: default
+spec:
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: fluidcr-train
+  container: trainer
+
+  mode: application
+
+  storageRef:
+    type: local
+    endpoint: "none"
+    path: /var/lib/gcr-checkpoint
+
+  schedule: ""                # one-shot

@@ -1,0 +1,157 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: gpucheckpoints.gpu-cr.io
+spec:
+  group: gpu-cr.io
+  scope: Namespaced
+  names:
+    kind: GPUCheckpoint
+    listKind: GPUCheckpointList
+    plural: gpucheckpoints
+    singular: gpucheckpoint
+    shortNames: [gckpt]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Mode
+          type: string
+          jsonPath: .spec.mode
+        - name: Node
+          type: string
+          jsonPath: .spec.podRef.nodeName
+        - name: Pod
+          type: string
+          jsonPath: .spec.podRef.name
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: URI
+          type: string
+          jsonPath: .status.checkpointURI
+          priority: 1
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: >-
+            Execution CR — one per Pod. Absorbs what would otherwise be a
+            separate AppCheckpoint kind: the two differed only by
+            fluidcrEndpoint, which is derived from podRef.
+
+            The node agent watches the GPUCheckpoints whose
+            spec.podRef.nodeName equals its own node, and needs nothing else:
+            mode, storageRef and schedule are stamped down from the parent so
+            no cross-object read is required.
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [workloadCheckpointRef, podRef, mode, storageRef]
+              properties:
+                workloadCheckpointRef:
+                  type: object
+                  required: [name]
+                  properties:
+                    name: {type: string}
+
+                podRef:
+                  type: object
+                  required: [name, nodeName, container]
+                  properties:
+                    name:      {type: string}
+                    uid:       {type: string}
+                    nodeName:  {type: string}
+                    container: {type: string}
+
+                mode:
+                  type: string
+                  enum: [system, application]
+
+                # Stamped down from the parent. Not user-authored.
+                storageRef:
+                  type: object
+                  required: [type, path]
+                  properties:
+                    type:
+                      type: string
+                      enum: [local, nfs, s3, http]
+                    endpoint:
+                      type: string
+                      default: "none"
+                    path:
+                      type: string
+
+                schedule:
+                  type: string
+                  default: ""
+
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  description: >-
+                    Quiescing   - the mode's quiescer is running
+                    Snapshotting- kubelet Checkpoint API call in flight
+                    Uploading   - moving artifacts to storageRef
+                  enum: [Pending, Quiescing, Snapshotting, Uploading, Completed, Failed]
+
+                # ---- the restore contract: these three become Pod annotations
+                mode:
+                  type: string
+                  enum: [system, application]
+                checkpointURI:
+                  type: string
+                  description: >-
+                    Absolute URI of the tar. For mode=system the data.blob sits
+                    beside it with the same stem and a .blob suffix — the
+                    runtime derives it, so it is not a separate field.
+                sourcePodUID:
+                  type: string
+                  description: >-
+                    Original Pod UID. Only meaningful for mode=system, where the
+                    blob is staged to /var/lib/gcr-data/<uid>/data.blob.
+                # ------------------------------------------------------------
+
+                identity:
+                  type: object
+                  description: >-
+                    What a future restore can match this checkpoint on.
+                    Deployment/ReplicaSet Pods carry no stable identifier, so
+                    kind is None there.
+                  properties:
+                    kind:
+                      type: string
+                      enum: [None, PodName, StatefulSetOrdinal, JobIndex, Lineage]
+                      default: None
+                    value:
+                      type: string
+
+                sizeBytes:
+                  type: object
+                  properties:
+                    tar:  {type: integer, format: int64}
+                    blob: {type: integer, format: int64}
+
+                startedAt:   {type: string, format: date-time}
+                completedAt: {type: string, format: date-time}
+                message:     {type: string}
+                observedGeneration: {type: integer, format: int64}
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    required: [type, status]
+                    properties:
+                      type:      {type: string}
+                      status:    {type: string}
+                      reason:    {type: string}
+                      message:   {type: string}
+                      lastTransitionTime: {type: string, format: date-time}
