@@ -6,8 +6,9 @@ One Kubernetes operator that checkpoints GPU workloads through **either** of two
 mechanisms — system level (GCR interceptor + CRIUgpu) or application level
 (FluidCR) — chosen by a single field, not by a separate resource kind.
 
-> **Status: design + manifests. The controller and agent are not implemented yet.**
-> See [Status](#status) for exactly what exists.
+> **Status: builds clean; never run against a cluster.**
+> `go vet` and `go build` pass. No container image has been published and no
+> checkpoint has been taken with this code. See [Status](#status).
 
 ---
 
@@ -246,20 +247,20 @@ away and the container merely restarted.
 
 ## Status
 
-> **The Go code has not been compiled.** It was written in an environment with
-> no Go toolchain and no module proxy, so `go build` has never run against it.
-> Treat the first `make build` as part of the review.
+> `make build` passes (`go vet` clean, both binaries produced). What has *not*
+> happened: no image built, no deployment, no checkpoint taken. Everything below
+> marked "runtime-unverified" is code that compiles but has never executed.
 
 | component | state |
 |---|---|
 | CRD definitions (`config/crd/`) | ✅ written |
 | RBAC (`config/rbac/`) | ✅ written |
 | Sample manifests (`config/samples/`) | ✅ written, validated against the CRD schemas |
-| API types + deepcopy (`api/v1alpha1/`) | ✅ written, **not compiled** |
-| WorkloadCheckpoint controller | ✅ written, **not compiled** |
-| Node agent + `Quiescer` interface | ✅ written, **not compiled** |
-| `gcrQuiescer` | ✅ written, **not compiled** |
-| `fluidcrQuiescer` | ✅ written, **not compiled** |
+| API types + deepcopy (`api/v1alpha1/`) | ✅ compiles |
+| WorkloadCheckpoint controller | ✅ compiles, ⬜ runtime-unverified |
+| Node agent + `Quiescer` interface | ✅ compiles, ⬜ runtime-unverified |
+| `gcrQuiescer` | ✅ compiles, ⬜ runtime-unverified |
+| `fluidcrQuiescer` | ✅ compiles, ⬜ runtime-unverified |
 | kubelet + FluidCR control clients | ✅ ported from FluidCR (see [NOTICE](NOTICE)) |
 | Deployment / DaemonSet manifests | ✅ written |
 | Container images | ⬜ not built or published |
@@ -279,7 +280,7 @@ away and the container merely restarted.
 ### Build
 
 ```bash
-make build        # go build both binaries — run this first
+make build        # verified: go vet clean, both binaries produced
 make test
 make docker-build REGISTRY=<your-registry> TAG=<tag>
 make deploy
